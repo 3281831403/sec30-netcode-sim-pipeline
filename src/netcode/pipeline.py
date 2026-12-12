@@ -19,30 +19,43 @@ DEFAULT_CAPACITY = 6
 
 
 def build(lines, capacity=DEFAULT_CAPACITY, budget=None):
-    """Build the state for a batch of raw lines."""
-    ledger = Ledger() if budget is None else budget
-    records, reasons = ingest_mod.read(lines, ledger)
-    index_obj = index_mod.build(records, ledger)
+    """Build the state for a batch of raw lines.
+
+    The intake ledger (an externally supplied ``budget`` when given, otherwise
+    a throwaway) pays only for ingestion and board assembly.  The state carries
+    a separate query ledger so question work is measured on its own.
+    """
+    intake_ledger = budget if budget is not None else Ledger()
+    records, reasons, refusals, duplicates = ingest_mod.read(lines, intake_ledger)
+    index_obj = index_mod.build(records, intake_ledger)
     seen = len(lines)
+    accepted = len(records)
     return {
         "capacity": int(capacity),
         "records": records,
         "index": index_obj,
-        "cache": Cache(DEFAULT_CAPACITY),
+        "cache": Cache(capacity),
         "budget": Ledger(),
         "stats": {
             "seen": seen,
-            "accepted": seen,
-            "rejected": 0,
-            "reject_reasons": {},
+            "accepted": accepted,
+            "rejected": seen - accepted,
+            "reject_reasons": reasons,
             "requests": 0,
             "shown": 0,
         },
+        "refusals": refusals,
+        "rejected_lines": [entry["line"] for entry in refusals],
+        "duplicates": duplicates,
     }
 
 
 def search(state, spec):
     """Answer one question; ``{"ok": bool, "reason": str, "hits": [...]}``."""
+    ok, reason = query_mod.check(spec)
+    if not ok:
+        # A refused question is no request at all: nothing moves.
+        return {"ok": False, "reason": reason, "hits": []}
     hits = query_mod.run(state["index"], state["cache"], spec, state["budget"])
     state["stats"]["requests"] += 1
     state["stats"]["shown"] += len(hits)

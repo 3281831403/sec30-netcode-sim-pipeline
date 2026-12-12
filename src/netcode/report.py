@@ -1,21 +1,24 @@
 """Run summary.
 
 The counters an operator pastes into a ticket, the store counters and the three
-worst players.  The text form is the same document with sorted keys.
+worst players.  The document carries no clock or trace token, so the same batch
+renders the identical text twice.  The text form is the same document with
+sorted keys.
 """
 
 from __future__ import annotations
 
 import json
-import time
+
+_VERSION = "9"
 
 
 def build(state):
-    """Collect the counters for one run."""
+    """Collect the counters for one run as a fresh eleven-cell document."""
     index = state["index"]
     stats = state["stats"]
     cache = state["cache"].stats()
-    worst = [row["pid"] for row in index["players"][:2]]
+    worst = [row["pid"] for row in index["players"][:3]]
     return {
         "accepted": int(stats["accepted"]),
         "rejected": int(stats["rejected"]),
@@ -23,9 +26,11 @@ def build(state):
         "players": len(index["players"]),
         "frames": int(stats["accepted"]),
         "asks": int(stats["requests"]),
-        "elapsed_ms": round(time.perf_counter() % 1000.0, 6),
+        "shown": int(stats["shown"]),
+        "cache_hits": int(cache["hits"]),
+        "cache_misses": int(cache["misses"]),
         "top_pids": worst,
-        "version": "2",
+        "version": _VERSION,
     }
 
 
